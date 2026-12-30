@@ -28,6 +28,16 @@ footer{text-align:center;color:#bdaecc;font-size:11px;margin-top:55px;letter-spa
 .confetti{position:fixed;top:-12px;width:8px;height:13px;z-index:99;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(760deg);opacity:.8}}
 @media(max-width:520px){main{padding:20px 15px 55px}.hero{padding-top:38px}.count-wrap{padding:15px}.time{padding:13px 3px}.card{padding:20px}.countdown{gap:6px}}
+.graduation{text-align:center;font:700 clamp(19px,5vw,36px)/1.3 "Playfair Display",serif;color:#f1cce8;letter-spacing:.04em}
+@media (prefers-reduced-motion:no-preference){
+  .graduation{animation:gradEnter .85s cubic-bezier(.2,.8,.3,1) both,gradGlow 3s ease-in-out infinite alternate}
+  @supports (background-clip:text) or (-webkit-background-clip:text){
+    .graduation{background-image:linear-gradient(110deg,#f1cce8 32%,#fff7d7 46%,#fff 50%,#fff7d7 54%,#f1cce8 68%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:gradEnter .85s cubic-bezier(.2,.8,.3,1) both,gradGlow 3s ease-in-out infinite alternate,gradShine 5s ease-in-out infinite}
+  }
+}
+@keyframes gradEnter{from{opacity:0;transform:translateY(8px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes gradGlow{from{text-shadow:0 0 8px #f7bbee30}to{text-shadow:0 0 18px #f7bbee88}}
+@keyframes gradShine{0%{background-position:100% 50%}55%,100%{background-position:0% 50%}}
 </style>
 </head>
 <body>
@@ -39,13 +49,15 @@ footer{text-align:center;color:#bdaecc;font-size:11px;margin-top:55px;letter-spa
     <div class="sparkle">✧ 🎓 ✧</div>
     <p>Có những khoảnh khắc sẽ trở thành kỷ niệm, và có những lời chúc sẽ được lưu giữ mãi.<br>Cảm ơn bạn đã là một phần trong cột mốc đặc biệt này của Lan Anh.</p>
     <div class="count-wrap">
-      <div class="count-label">ĐẾM NGƯỢC ĐẾN KHOẢNH KHẮC ĐẶC BIỆT</div>
+      <div id="timerPanel"><div class="count-label">ĐẾM NGƯỢC ĐẾN KHOẢNH KHẮC ĐẶC BIỆT</div>
       <div class="countdown">
         <div class="time"><div class="num" id="days">00</div><div class="unit">NGÀY</div></div>
         <div class="time"><div class="num" id="hours">00</div><div class="unit">GIỜ</div></div>
         <div class="time"><div class="num" id="minutes">00</div><div class="unit">PHÚT</div></div>
         <div class="time"><div class="num" id="seconds">00</div><div class="unit">GIÂY</div></div>
       </div>
+      </div>
+      <div id="graduation" class="graduation hidden" role="status">HAPPY GRADUATION!</div>
       <p class="hint" id="countNote">Tất cả lời chúc sẽ được mở công khai lúc 15:00 ngày 16/01/2027.</p>
     </div>
   </header>
@@ -62,7 +74,7 @@ footer{text-align:center;color:#bdaecc;font-size:11px;margin-top:55px;letter-spa
         <button class="submit" id="sendBtn" type="submit">GỬI LỜI CHÚC ♡</button>
       </form>
       <div class="status" id="formStatus" aria-live="polite"></div>
-      <div class="privacy"><span>🔒</span><span><b>Một bí mật nho nhỏ:</b> Tất cả lời chúc sẽ hiện trên trang lúc 15:00 ngày 16/01/2027.</span></div>
+      <div class="privacy" id="privacy"><span>🔒</span><span><b>Một bí mật nho nhỏ:</b> Tất cả lời chúc sẽ hiện trên trang lúc 15:00 ngày 16/01/2027.</span></div>
     </div>
   </section>
 
@@ -99,12 +111,16 @@ const $ = id => document.getElementById(id);
 function released(){ return Date.now() >= RELEASE_AT.getTime(); }
 function pad(n){ return String(n).padStart(2,"0"); }
 function tick(){
+  if(released()){
+    if($("graduation").classList.contains("hidden")) showReleased();
+    return;
+  }
   const diff = Math.max(0, RELEASE_AT.getTime()-Date.now());
   $("days").textContent = pad(Math.floor(diff/86400000));
   $("hours").textContent = pad(Math.floor(diff%86400000/3600000));
   $("minutes").textContent = pad(Math.floor(diff%3600000/60000));
   $("seconds").textContent = pad(Math.floor(diff%60000/1000));
-  if(released() && !$("send").classList.contains("hidden")) showReleased();
+
 }
 function confetti(){
   const colors=["#e9c8f4","#f6d5e8","#c8b3f0","#fff0c9","#ffffff"];
@@ -144,22 +160,28 @@ $("wishForm").addEventListener("submit",async e=>{
   e.preventDefault();
   const sender=$("sender").value.trim(), message=$("message").value.trim();
   if(!sender||!message||$("sendBtn").disabled)return;
-  if(released()){await showReleased();$("formStatus").textContent="Lời chúc đã được mở công khai. Cảm ơn bạn!";return;}
+
   $("sendBtn").disabled=true;$("formStatus").textContent="Đang gửi lời chúc...";
   try {
     const {error}=await db.from("lan_anh_guest_wishes").insert({sender_name:sender,message});
     if(error)throw error;
     $("formStatus").textContent="Đã gửi lời chúc! ♡";
   } catch { $("formStatus").textContent="Chưa gửi được lời chúc. Vui lòng thử lại sau.";return; } finally { $("sendBtn").disabled=false; }
-  $("wishForm").reset();$("sendBtn").disabled=false;
+  $("wishForm").reset();
+  if(released() && $("letter").classList.contains("show")){
+    if(loadingWishes) refreshPending=true;
+    else { wishesLoaded=false; await openLetter(); }
+  }
 });
 function showReleased(){
-  $("send").classList.add("hidden");
+  $("timerPanel").classList.add("hidden");
+  $("graduation").classList.remove("hidden");
+  $("privacy").textContent="Lời chúc bạn gửi sẽ được hiển thị công khai ngay khi mở phong thư.";
   $("reveal").classList.remove("hidden");
-  $("countNote").textContent="Đến giờ rồi! Bấm vào phong thư để đọc những lời chúc nhé. ♡";
+  $("countNote").classList.add("hidden");
   if(PREVIEW_WISHES && $("letter").classList.contains("show")) openLetter();
 }
-let loadingWishes=false, wishesLoaded=false;
+let refreshPending=false, loadingWishes=false, wishesLoaded=false;
 async function openLetter(){
   if(!released() && !PREVIEW_WISHES) return;
   if(!$("letter").classList.contains("show")){
@@ -170,7 +192,7 @@ async function openLetter(){
   }
   if(!released() || loadingWishes || wishesLoaded) return;
   loadingWishes=true;
-  $("countNote").textContent="Cảm ơn bạn đã ở đây. ♡";
+
   $("publicWishes").textContent="Đang tải lời chúc…";
   try {
     const {data,error}=await db.rpc("read_lan_anh_wishes");
@@ -179,7 +201,14 @@ async function openLetter(){
     wishesLoaded=true;
   } catch {
     $("publicWishes").textContent="Chưa thể tải lời chúc. Bấm vào phong thư để thử lại nhé.";
-  } finally { loadingWishes=false; }
+  } finally {
+    loadingWishes=false;
+    if(refreshPending){
+      refreshPending=false;
+      wishesLoaded=false;
+      await openLetter();
+    }
+  }
 }
 $("openLetter").addEventListener("click",openLetter);
 $("envelope").addEventListener("click",openLetter);
